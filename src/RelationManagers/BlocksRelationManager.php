@@ -107,7 +107,13 @@ class BlocksRelationManager extends RelationManager
         $registry = app(BlockRegistry::class);
         $actions = [];
 
-        foreach ($this->blockClasses() as $key => $class) {
+        $classes = $this->blockClasses();
+        uasort($classes, fn (string $a, string $b): int => strnatcasecmp(
+            $registry->metadataFor($a)->label ?? $registry->keyFor($a),
+            $registry->metadataFor($b)->label ?? $registry->keyFor($b),
+        ));
+
+        foreach ($classes as $key => $class) {
             $metadata = $registry->metadataFor($class);
 
             $actions[] = $this->configureBlockAction(CreateAction::make('create_'.Str::snake($key)))

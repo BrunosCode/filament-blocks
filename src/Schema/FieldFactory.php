@@ -177,7 +177,9 @@ final class FieldFactory
         return Repeater::make($statePath)
             ->schema([
                 Repeater::make(self::LIST_ITEM_KEY)
+                    ->label(__('filament-blocks::blocks.cells'))
                     ->hiddenLabel()
+                    ->addActionLabel(__('filament-blocks::blocks.add_cell'))
                     ->simple($this->listItem(TextInput::make('value'), "{$propertyPath}.*.*"))
                     ->defaultItems(0)
                     ->reorderable()

@@ -37,7 +37,7 @@ final class BlockFormState
         if (! is_subclass_of($class, TranslatableBlockData::class)) {
             $data = $block->data;
 
-            return ['data' => $data instanceof BlockData ? self::toForm($class, $data->toArray()) : [], 'translations' => []];
+            return ['data' => self::toForm($class, $data instanceof BlockData ? $data->toArray() : self::defaults($class)), 'translations' => []];
         }
 
         $fields = array_flip($class::translatableFields());
@@ -57,7 +57,7 @@ final class BlockFormState
         }
 
         return [
-            'data' => $fallback instanceof BlockData ? self::toForm($class, array_diff_key($fallback->toArray(), $fields)) : [],
+            'data' => self::toForm($class, array_diff_key($fallback instanceof BlockData ? $fallback->toArray() : self::defaults($class), $fields)),
             'translations' => $translations,
         ];
     }
@@ -218,6 +218,26 @@ final class BlockFormState
         }
 
         return $values;
+    }
+
+    /**
+     * The default values of the class, for a block saved without data.
+     *
+     * @param  class-string<Data>  $class
+     * @return array<string, mixed>
+     */
+    private static function defaults(string $class): array
+    {
+        $defaults = [];
+
+        foreach (app(DataConfig::class)->getDataClass($class)->properties as $property) {
+            if (! $property->computed && $property->hasDefaultValue) {
+                $value = $property->defaultValue;
+                $defaults[$property->outputMappedName ?? $property->name] = $value instanceof \BackedEnum ? $value->value : $value;
+            }
+        }
+
+        return $defaults;
     }
 
     /**

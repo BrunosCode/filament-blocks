@@ -112,3 +112,10 @@ it('stores the file of a #[Media] collection on the block', function () {
 
     expect(Block::query()->sole()->getFirstMedia('image'))->not->toBeNull();
 });
+
+it('lists the block types by label', function () {
+    $group = blocksManager($this->page)->instance()->getTable()->getHeaderActions()[0];
+
+    expect(array_map(fn ($action) => $action->getLabel(), array_values($group->getActions())))
+        ->toBe(['Avviso', 'FAQ', 'Hero', 'Personalizzato', 'Prodotti', 'Spaziatore', 'Tabella']);
+});

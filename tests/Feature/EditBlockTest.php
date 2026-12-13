@@ -109,3 +109,11 @@ it('hides the edit action of a trashed block', function () {
         ->filterTable('trashed', false)
         ->assertActionHidden(TestAction::make('edit')->table($block));
 });
+
+it('fills the defaults of the class for a block saved without data', function () {
+    $block = $this->page->blocks()->create(['type' => 'hero']);
+
+    blocksManager($this->page)
+        ->mountAction(TestAction::make('edit')->table($block))
+        ->assertSchemaStateSet(['data.variant' => Variant::Accent, 'data.show_button' => false]);
+});
