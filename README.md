@@ -1,0 +1,297 @@
+# Filament Blocks
+
+> Filament forms and a relation manager for [laravel-blocks](https://github.com/BrunosCode/laravel-blocks), generated from the block classes.
+
+[![GitHub Tests Action Status](https://img.shields.io/github/actions/workflow/status/BrunosCode/filament-blocks/run-tests.yml?branch=main&label=tests&style=flat-square)](https://github.com/BrunosCode/filament-blocks/actions?query=workflow%3Arun-tests+branch%3Amain)
+[![License](https://img.shields.io/badge/license-MIT-blue.svg?style=flat-square)](LICENSE.md)
+
+> [!WARNING]
+> Early development (`0.x`). The API may change before `1.0`.
+
+With laravel-blocks, every block type is a laravel-data class. This package reads that class and builds its Filament form: the fields, the validation rules, one tab per locale for translated text. Adding a property to the class adds the field to the form.
+
+## Table of Contents
+
+- [Requirements](#requirements)
+- [Installation](#installation)
+- [The relation manager](#the-relation-manager)
+- [Generated fields](#generated-fields)
+- [Field settings](#field-settings)
+- [Related models](#related-models)
+- [Media](#media)
+- [Translations](#translations)
+- [Validation](#validation)
+- [Custom forms](#custom-forms)
+- [Testing](#testing)
+- [License](#license)
+
+## Requirements
+
+| Filament | Laravel | PHP |
+|----------|---------|-----|
+| 5.x | 12.x, 13.x | 8.3, 8.4, 8.5 |
+
+## Installation
+
+Install and set up [laravel-blocks](https://github.com/BrunosCode/laravel-blocks#installation) first, then:
+
+```bash
+composer require brunoscode/filament-blocks
+```
+
+Optionally publish the config file, to set the labels of the locale tabs, and the translations (English and Italian are included):
+
+```bash
+php artisan vendor:publish --tag="filament-blocks-config"
+php artisan vendor:publish --tag="filament-blocks-translations"
+```
+
+## The relation manager
+
+Register `BlocksRelationManager` in the resource of any model that uses the `HasBlocks` trait:
+
+```php
+use BrunosCode\FilamentBlocks\RelationManagers\BlocksRelationManager;
+
+public static function getRelations(): array
+{
+    return [
+        BlocksRelationManager::class,
+    ];
+}
+```
+
+It lists the blocks of the record, sortable by drag and drop. "Add block" shows the registered types with the label and icon of their `#[Block]` attribute, and each type opens its own form. The type of an existing block cannot be changed.
+
+When the block model uses `SoftDeletes`, the trashed filter and the restore and force delete actions are added.
+
+Extend the class to change it:
+
+```php
+use BrunosCode\FilamentBlocks\RelationManagers\BlocksRelationManager as BaseBlocksRelationManager;
+use Illuminate\Support\Arr;
+
+class BlocksRelationManager extends BaseBlocksRelationManager
+{
+    protected static ?string $title = 'Page content';
+
+    /** The property shown in the "Content" column; null for none. */
+    protected static ?string $previewProperty = 'title';
+
+    /** The types that can be added here. */
+    protected function blockClasses(): array
+    {
+        return Arr::only(parent::blockClasses(), ['hero', 'table']);
+    }
+}
+```
+
+## Generated fields
+
+| Property | Field |
+|----------|-------|
+| `string` | `TextInput` |
+| `string` with `#[RichText]` | `RichEditor` |
+| `int`, `float` | numeric `TextInput` |
+| `bool` | `Toggle` |
+| backed enum | `Select`, with the labels of Filament's `HasLabel` when implemented |
+| `#[In([...])]` | `Select` of the allowed values |
+| key of a `#[FromRelation]` | searchable `Select` |
+| list of keys of a `#[FromRelation]` | sortable `Repeater` of `Select` |
+| nested `Data` | `Section` with its fields |
+| collection of `Data` | `Repeater` with their fields |
+| list of strings | simple `Repeater` |
+| list of lists of strings | `Repeater` of rows, each with its cells |
+
+Default values of the class are the defaults of the form. Any other type throws `UnsupportedBlockField`: write that form yourself (see [Custom forms](#custom-forms)).
+
+A list counts as a list of lists when its items have the `array` rule:
+
+```php
+class TableData extends Data
+{
+    /**
+     * @param  list<string>  $headers
+     * @param  list<list<string>>  $rows
+     */
+    public function __construct(
+        public array $headers = [],
+        public array $rows = [],
+    ) {}
+
+    public static function rules(): array
+    {
+        return [
+            'headers.*' => ['string', 'max:255'],
+            'rows.*' => ['array'],
+            'rows.*.*' => ['nullable', 'string', 'max:255'],
+        ];
+    }
+}
+```
+
+## Field settings
+
+`#[Field]` sets the texts of a field, `#[RichText]` turns a string into a rich editor. They change only the form:
+
+```php
+use BrunosCode\Blocks\Attributes\Block;
+use BrunosCode\Blocks\Attributes\Translatable;
+use BrunosCode\Blocks\TranslatableBlockData;
+use BrunosCode\FilamentBlocks\Attributes\Field;
+use BrunosCode\FilamentBlocks\Attributes\RichText;
+use Spatie\LaravelData\Attributes\Validation\Max;
+
+#[Block('hero', label: 'Hero', icon: 'heroicon-o-photo')]
+class HeroBlock extends TranslatableBlockData
+{
+    public function __construct(
+        #[Translatable, Max(255), Field(label: 'Heading', helperText: 'The large text at the top')]
+        public ?string $title = null,
+        #[Translatable, RichText(['bold', 'italic', 'link'])]
+        public ?string $description = null,
+        #[Field(placeholder: 'https://…')]
+        public ?string $link = null,
+    ) {}
+}
+```
+
+Without a label, the property name is used (`text_variant` becomes "Text Variant"). `#[RichText]` without arguments keeps the default Filament toolbar.
+
+The rich editor stores HTML and this package does not sanitize it: sanitize it in your app before you print it unescaped. An emptied editor is stored as `null`.
+
+## Related models
+
+The key of a `#[FromRelation]` property becomes a select of the models. Choose the option label with `titleAttribute`, which can be a column or an accessor; without it, the first filled one of `name`, `title` and `label` is used, then the key.
+
+```php
+#[Block('products', label: 'Products')]
+class ProductsBlock extends BlockData
+{
+    /** @var Collection<int, Product> */
+    #[FromRelation(Product::class, key: 'product_ids')]
+    public Collection $products;
+
+    /**
+     * @param  list<int>  $product_ids
+     */
+    public function __construct(
+        #[Present, Field(label: 'Products', titleAttribute: 'admin_label')]
+        public array $product_ids = [],
+    ) {}
+}
+```
+
+A list of keys is sorted by drag and drop, and the models are loaded in the saved order. `#[Present]` lets the list be empty.
+
+The options load every record of the model, so this fits small tables. For large ones, write a select with a server-side search (see [Custom forms](#custom-forms)).
+
+## Media
+
+`#[Media]` adds an upload for a [spatie/laravel-medialibrary](https://spatie.be/docs/laravel-medialibrary) collection. It needs the Filament plugin:
+
+```bash
+composer require filament/spatie-laravel-media-library-plugin
+```
+
+```php
+use BrunosCode\FilamentBlocks\Attributes\Media;
+
+#[Block('hero', label: 'Hero')]
+#[Media('image', label: 'Image', acceptedFileTypes: ['image/jpeg', 'image/png'], maxSize: 5120)]
+class HeroBlock extends TranslatableBlockData
+{
+    // …
+}
+```
+
+The files belong to the block model, not to its data: use your own model in `blocks.model`, with `HasMedia` and the collection registered. Repeat the attribute for more collections. The other options are `helperText`, `image` (`true` by default; set it to `false` for other files), `imageEditor`, `multiple` and `collapsed`. `maxSize` is in kilobytes.
+
+## Translations
+
+The `#[Translatable]` properties are shown in one tab per locale of `blocks.locales`. Set the tab labels in `config/filament-blocks.php`; without a label, the upper-cased locale is shown:
+
+```php
+'locale_labels' => [
+    'en' => 'English',
+    'it' => 'Italiano',
+],
+```
+
+Each tab shows only what is stored for its locale, not the fallback value. A field left empty falls back on the site to the fallback locale, and a locale left empty is not stored.
+
+## Validation
+
+The rules come from the block class, laravel-data attributes and `rules()` included, and the messages from `messages()`. Fields that hold a single value are checked by Filament. When the block is saved, laravel-data validates it as a whole, in every locale with its fallback, and the errors are shown on the form.
+
+## Custom forms
+
+To adjust some generated fields, implement `ConfiguresFilamentFields`. The method is called for every field and, for translatable properties, once per locale:
+
+```php
+use BrunosCode\Blocks\Support\Locales;
+use BrunosCode\FilamentBlocks\Contracts\ConfiguresFilamentFields;
+use Filament\Forms\Components\Field;
+use Filament\Schemas\Components\Component;
+
+public static function configureFilamentField(string $property, Component $component, ?string $locale): Component
+{
+    if ($property === 'title' && $component instanceof Field) {
+        $component->required($locale === Locales::fallback());
+    }
+
+    return $component;
+}
+```
+
+Fields of nested data are passed with their path, e.g. `table.headers`.
+
+To write the whole form, implement `HasFilamentSchema`. The `BlockSchema` gives the generated pieces, so you can reuse the ones that fit:
+
+```php
+use BrunosCode\FilamentBlocks\Contracts\HasFilamentSchema;
+use BrunosCode\FilamentBlocks\Schema\BlockSchema;
+use Filament\Forms\Components\Textarea;
+
+#[Block('quote', label: 'Quote')]
+class QuoteBlock extends TranslatableBlockData implements HasFilamentSchema
+{
+    public function __construct(
+        #[Translatable]
+        public ?string $quote = null,
+        public ?string $author = null,
+    ) {}
+
+    public static function filamentSchema(BlockSchema $schema): array
+    {
+        return [
+            $schema->field('author'),
+            $schema->translations(fn (string $locale): array => [
+                Textarea::make($schema->path('quote', $locale)),
+            ]),
+            ...$schema->media(),
+        ];
+    }
+}
+```
+
+| Method | Returns |
+|--------|---------|
+| `field($property, $locale)` | the generated field; pass the locale only for a translatable property |
+| `path($property, $locale)` | the state path to use in your own field |
+| `sharedFields()` | the fields that are not translated |
+| `translatedFields($locale)` | the translated fields in a locale |
+| `translations($schema)` | the locale tabs, with the generated fields or yours |
+| `media()` | the `#[Media]` uploads |
+| `defaultComponents()` | the whole generated form |
+
+## Testing
+
+```bash
+composer test
+composer analyse
+```
+
+## License
+
+The MIT License (MIT). See [LICENSE.md](LICENSE.md).
