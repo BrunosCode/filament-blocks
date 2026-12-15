@@ -158,7 +158,9 @@ class HeroBlock extends TranslatableBlockData
 
 Without a label, the property name is used (`text_variant` becomes "Text Variant"). `#[RichText]` without arguments keeps the default Filament toolbar.
 
-The rich editor stores HTML and this package does not sanitize it: sanitize it in your app before you print it unescaped. An emptied editor is stored as `null`.
+`#[RichText]` also sanitizes the HTML with Filament's sanitizer: scripts, event handlers and `javascript:` links are removed. It is a laravel-data cast, so it applies every time the block data is built, from the form, from your code or from the database, and `$block->data` is safe to print unescaped. A translation written with `putTranslation()` is stored as given and sanitized when read. To allow other tags or attributes, bind your own `Symfony\Component\HtmlSanitizer\HtmlSanitizerConfig` in the container; it applies to all of Filament.
+
+An emptied editor is stored as `null`.
 
 ## Related models
 

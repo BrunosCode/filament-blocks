@@ -8,6 +8,7 @@ use BrunosCode\Blocks\Support\BlockRelation;
 use BrunosCode\Blocks\Support\BlockRelations;
 use BrunosCode\FilamentBlocks\Attributes\Field as FieldAttribute;
 use BrunosCode\FilamentBlocks\Attributes\RichText;
+use BrunosCode\FilamentBlocks\Casts\SanitizedHtmlCast;
 use BrunosCode\FilamentBlocks\Contracts\ConfiguresFilamentFields;
 use BrunosCode\FilamentBlocks\Exceptions\UnsupportedBlockField;
 use Filament\Forms\Components\Field;
@@ -210,10 +211,9 @@ final class FieldFactory
 
     private function richEditor(string $statePath, DataProperty $property): RichEditor
     {
-        // An emptied editor holds `<p></p>`: stored as null, so the fallback locale applies.
         $editor = RichEditor::make($statePath)
             ->columnSpanFull()
-            ->mutateDehydratedStateUsing(fn (mixed $state): mixed => is_string($state) && trim(html_entity_decode(strip_tags($state, '<img><iframe><hr>'))) === '' ? null : $state);
+            ->mutateDehydratedStateUsing(fn (mixed $state): mixed => is_string($state) ? self::cleanHtml($state) : $state);
         $buttons = $property->attributes->first(RichText::class)?->toolbarButtons;
 
         if ($buttons !== null) {
@@ -221,6 +221,18 @@ final class FieldFactory
         }
 
         return $editor;
+    }
+
+    /**
+     * Sanitized here too, because a translation is stored as it comes from the
+     * form. An emptied editor holds `<p></p>`: stored as null, so the fallback
+     * locale applies.
+     */
+    private static function cleanHtml(string $html): ?string
+    {
+        $html = SanitizedHtmlCast::sanitize($html);
+
+        return trim(html_entity_decode(strip_tags($html, '<img><hr>'))) === '' ? null : $html;
     }
 
     private function relationList(BlockRelation $relation, DataProperty $property, string $statePath): Repeater
