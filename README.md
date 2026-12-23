@@ -22,6 +22,7 @@ With laravel-blocks, every block type is a laravel-data class. This package read
 - [Translations](#translations)
 - [Validation](#validation)
 - [Custom forms](#custom-forms)
+- [AI skills](#ai-skills)
 - [Testing](#testing)
 - [License](#license)
 
@@ -286,6 +287,10 @@ class QuoteBlock extends TranslatableBlockData implements HasFilamentSchema
 | `translations($schema)` | the locale tabs, with the generated fields or yours |
 | `media()` | the `#[Media]` uploads |
 | `defaultComponents()` | the whole generated form |
+
+## AI skills
+
+The package ships a [Laravel Boost](https://github.com/laravel/boost) skill, `filament-blocks-development`. Run `php artisan boost:install` in your app and select this package to add it.
 
 ## Testing
 

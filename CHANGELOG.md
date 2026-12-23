@@ -10,3 +10,4 @@ All notable changes to `filament-blocks` will be documented in this file.
 - `#[RichText]` sanitizes the HTML with Filament's sanitizer.
 - `ConfiguresFilamentFields` to adjust the generated fields and `HasFilamentSchema` to replace the form.
 - English and Italian translations.
+- `filament-blocks-development` skill for Laravel Boost.
