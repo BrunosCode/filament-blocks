@@ -7,6 +7,7 @@ use BrunosCode\Blocks\BlockData;
 use BrunosCode\Blocks\Support\Locales;
 use BrunosCode\FilamentBlocks\Attributes\Media;
 use BrunosCode\FilamentBlocks\Contracts\HasFilamentSchema;
+use BrunosCode\FilamentBlocks\Forms\Components\BlockMediaUpload;
 use Closure;
 use Filament\Forms\Components\SpatieMediaLibraryFileUpload;
 use Filament\Schemas\Components\Component;
@@ -159,7 +160,7 @@ final class BlockSchema
                 throw new LogicException('The #[Media] attribute requires filament/spatie-laravel-media-library-plugin.');
             }
 
-            $upload = SpatieMediaLibraryFileUpload::make("media.{$media->collection}")
+            $upload = BlockMediaUpload::make("media.{$media->collection}")
                 ->collection($media->collection)
                 ->hiddenLabel()
                 ->multiple($media->multiple)

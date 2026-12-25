@@ -178,3 +178,80 @@ it('offers only the given types', function () {
     expect($names($builder))->toHaveCount(7)
         ->and($names($builder->types(['hero', 'faq'])))->toBe(['faq', 'hero']);
 });
+
+it('copies the files of a duplicated block, also when the original is then deleted', function () {
+    Storage::fake('public');
+    $first = makeBlock($this->page, 'hero', ['title' => 'Primo']);
+    $first->addMedia(UploadedFile::fake()->image('uno.jpg'))->toMediaCollection('image');
+
+    $form = builderForm($this->page)->callAction(builderAction('clone', ['item' => "record-{$first->id}"]));
+    $copy = array_key_last($form->get('data.blocks'));
+    $field = $form->instance()->getSchema('form')->getComponentByStatePath("blocks.{$copy}.data.media.image", withHidden: true);
+
+    // As the browser asks for them.
+    $files = $form->instance()->callSchemaComponentMethod($field->getKey(), 'getUploadedFiles');
+    expect(array_values($files)[0]['name'])->toBe('uno.jpg');
+
+    $form->set("data.blocks.record-{$first->id}.data.media.image", [])
+        ->callAction(builderAction('delete', ['item' => "record-{$first->id}"]))
+        ->call('save')
+        ->assertHasNoFormErrors();
+
+    expect($this->page->blocks()->sole()->getMedia('image'))->toHaveCount(1);
+});
+
+it('puts back the deleted blocks, saved or not', function () {
+    Storage::fake('public');
+    $first = makeBlock($this->page, 'hero', ['title' => 'Primo']);
+    $first->addMedia(UploadedFile::fake()->image('uno.jpg'))->toMediaCollection('image');
+    $first->delete();
+    $second = makeBlock($this->page, 'notice', ['title' => 'Secondo']);
+    makeBlock($this->page, 'notice', ['title' => 'Terzo']);
+    $foreign = makeBlock(Page::query()->create(['title' => 'Altra']), 'notice', ['title' => 'x']);
+    $foreign->delete();
+
+    $form = builderForm($this->page)->callAction(builderAction('delete', ['item' => "record-{$second->id}"]));
+
+    $form->callAction(builderAction('restoreBlocks', []), ['blocks' => ["record-{$foreign->id}"]])->assertHasActionErrors();
+    $form->unmountAction()
+        ->callAction(builderAction('restoreBlocks', []), ['blocks' => ["record-{$first->id}", "record-{$second->id}"]])
+        ->assertHasNoActionErrors()
+        ->assertActionHidden(builderAction('restoreBlocks', []));
+
+    expect($first->refresh()->trashed())->toBeTrue();
+
+    $form->call('save')->assertHasNoFormErrors();
+
+    expect(blockTitles($this->page))->toHaveCount(3)->toContain('Primo', 'Secondo')
+        ->and(blockTitles($this->page)[0])->toBe('Terzo')
+        ->and($first->refresh()->getMedia('image'))->toHaveCount(1);
+});
+
+it('warns once before overwriting the changes of somebody else, and keeps the blocks they added', function (string $change) {
+    $first = makeBlock($this->page, 'notice', ['title' => 'Primo']);
+    $form = builderForm($this->page)->set("data.blocks.record-{$first->id}.data.translations.it.title", 'Mio');
+
+    $change === 'deleted'
+        ? $first->delete()
+        : $first->putTranslation('en', ['title' => 'Theirs'])->save();
+    makeBlock($this->page, 'notice', ['title' => 'Aggiunto da altri']);
+
+    $form->call('save')->assertHasErrors('data.blocks')->assertNotified(__('filament-blocks::blocks.changed_title'));
+    expect(blockTitles($this->page))->not->toContain('Mio');
+
+    $form->call('save')->assertHasNoErrors();
+    expect(blockTitles($this->page))->toBe(['Mio', 'Aggiunto da altri'])
+        ->and($first->refresh()->trashed())->toBeFalse();
+
+    $form->call('save')->assertHasNoErrors();
+})->with(['edited', 'deleted']);
+
+it('does not warn when somebody else only added a block', function () {
+    makeBlock($this->page, 'notice', ['title' => 'Primo']);
+    $form = builderForm($this->page);
+    makeBlock($this->page, 'notice', ['title' => 'Aggiunto da altri']);
+
+    $form->call('save')->assertHasNoErrors();
+
+    expect(blockTitles($this->page))->toBe(['Primo', 'Aggiunto da altri']);
+});
