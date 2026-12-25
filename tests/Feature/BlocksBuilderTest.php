@@ -52,11 +52,12 @@ it('changes, moves, adds and deletes the blocks when the record is saved, not be
     $form = builderForm($this->page)
         ->set("data.blocks.record-{$first->id}.data.translations.it.title", 'Primo cambiato')
         ->callAction(builderAction('delete', ['item' => "record-{$second->id}"]))
-        ->callAction(builderAction('moveUp', ['item' => "record-{$third->id}"]))
-        ->callAction(builderAction('addBetween', ['block' => 'notice', 'afterItem' => "record-{$third->id}"]));
+        ->assertActionHidden(builderAction('addBetween', ['afterItem' => "record-{$first->id}"]))
+        ->callAction(builderAction('add', ['block' => 'notice']));
 
-    $new = array_keys($form->get('data.blocks'))[1];
-    $form->set("data.blocks.{$new}.data.translations.it.title", 'Nuovo');
+    $new = array_key_last($form->get('data.blocks'));
+    $form->callAction(builderAction('reorder', ['items' => ["record-{$third->id}", $new, "record-{$first->id}"]]))
+        ->set("data.blocks.{$new}.data.translations.it.title", 'Nuovo');
 
     expect(blockTitles($this->page))->toBe(['Primo', 'Secondo', 'Terzo']);
 

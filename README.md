@@ -50,7 +50,7 @@ php artisan vendor:publish --tag="filament-blocks-translations"
 
 ## The builder field
 
-`BlocksBuilder` puts the blocks inside the form of the record that owns them. They are added, edited, sorted, duplicated and deleted in place, and saved together with the record, on the create page too:
+`BlocksBuilder` puts the blocks inside the form of the record that owns them. They are added at the end, dragged into place, edited, duplicated and deleted there, and saved together with the record, on the create page too:
 
 ```php
 use BrunosCode\FilamentBlocks\Forms\Components\BlocksBuilder;

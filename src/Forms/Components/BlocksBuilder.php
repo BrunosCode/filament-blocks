@@ -17,6 +17,7 @@ use Filament\Schemas\Schema;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Support\Collection;
+use Illuminate\Support\HtmlString;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use LogicException;
@@ -32,6 +33,9 @@ use LogicException;
  */
 class BlocksBuilder extends Builder
 {
+    /** The six dots of a drag handle, which Heroicons does not have. */
+    protected const string DRAG_ICON = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><circle cx="7" cy="4" r="1.5"/><circle cx="13" cy="4" r="1.5"/><circle cx="7" cy="10" r="1.5"/><circle cx="13" cy="10" r="1.5"/><circle cx="7" cy="16" r="1.5"/><circle cx="13" cy="16" r="1.5"/></svg>';
+
     /** @var list<string>|Closure|null */
     protected array|Closure|null $types = null;
 
@@ -57,8 +61,13 @@ class BlocksBuilder extends Builder
         $this->truncateBlockLabel(false);
         $this->collapsed();
         $this->cloneable();
-        $this->reorderableWithButtons();
         $this->columnSpanFull();
+
+        // New blocks go at the end and are dragged into place.
+        $this->addBetweenAction(fn (Action $action): Action => $action->visible(false));
+        $this->reorderAction(fn (Action $action): Action => $action
+            ->icon(new HtmlString(self::DRAG_ICON))
+            ->extraAttributes(['style' => 'cursor: grab']));
 
         $this->cloneAction(fn (Action $action): Action => $action->action(
             fn (array $arguments, BlocksBuilder $component) => $component->duplicateItem((string) $arguments['item']),
