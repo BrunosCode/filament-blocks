@@ -68,6 +68,7 @@ The model uses the `HasBlocks` trait. `types(['hero', 'table'])` limits the type
 
 - Every block is validated before anything is saved: an invalid block stops the whole form.
 - Blocks of an unregistered type are not listed, and are left as they are.
+- The delete button shows only on an open block.
 - A duplicated block does not get the files of the original.
 - The last save wins: a block that somebody else added after the form was opened is deleted.
 - `getDraftBlocks()` returns the blocks as they are in the form, not saved, for a preview.

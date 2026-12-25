@@ -69,6 +69,9 @@ class BlocksBuilder extends Builder
             ->icon(new HtmlString(self::DRAG_ICON))
             ->extraAttributes(['style' => 'cursor: grab']));
 
+        // Only an open block can be deleted; `isCollapsed` is the Alpine state of the item.
+        $this->deleteAction(fn (Action $action): Action => $action->extraAttributes(['x-show' => '! isCollapsed']));
+
         $this->cloneAction(fn (Action $action): Action => $action->action(
             fn (array $arguments, BlocksBuilder $component) => $component->duplicateItem((string) $arguments['item']),
         ));
