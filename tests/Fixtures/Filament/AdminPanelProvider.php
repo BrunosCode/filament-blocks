@@ -13,6 +13,6 @@ class AdminPanelProvider extends PanelProvider
             ->default()
             ->id('admin')
             ->path('admin')
-            ->resources([PageResource::class]);
+            ->resources([PageResource::class, PageWithBuilderResource::class]);
     }
 }

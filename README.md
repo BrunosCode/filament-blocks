@@ -14,6 +14,7 @@ With laravel-blocks, every block type is a laravel-data class. This package read
 
 - [Requirements](#requirements)
 - [Installation](#installation)
+- [The builder field](#the-builder-field)
 - [The relation manager](#the-relation-manager)
 - [Generated fields](#generated-fields)
 - [Field settings](#field-settings)
@@ -46,6 +47,32 @@ Optionally publish the config file, to set the labels of the locale tabs, and th
 php artisan vendor:publish --tag="filament-blocks-config"
 php artisan vendor:publish --tag="filament-blocks-translations"
 ```
+
+## The builder field
+
+`BlocksBuilder` puts the blocks inside the form of the record that owns them. They are added, edited, sorted, duplicated and deleted in place, and saved together with the record, on the create page too:
+
+```php
+use BrunosCode\FilamentBlocks\Forms\Components\BlocksBuilder;
+
+public static function form(Schema $schema): Schema
+{
+    return $schema->components([
+        TextInput::make('title'),
+        BlocksBuilder::make(),
+    ]);
+}
+```
+
+The model uses the `HasBlocks` trait. `types(['hero', 'table'])` limits the types that can be added, `previewProperty('name')` changes the text shown next to the type of a block (`title` by default). It extends the `Builder` of Filament, so its other methods work too.
+
+- Every block is validated before anything is saved: an invalid block stops the whole form.
+- Blocks of an unregistered type are not listed, and are left as they are.
+- A duplicated block does not get the files of the original.
+- The last save wins: a block that somebody else added after the form was opened is deleted.
+- `getDraftBlocks()` returns the blocks as they are in the form, not saved, for a preview.
+
+Use either the field or the relation manager for a resource, not both.
 
 ## The relation manager
 
