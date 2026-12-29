@@ -1,6 +1,6 @@
 # Filament Blocks
 
-> Filament forms and a relation manager for [laravel-blocks](https://github.com/BrunosCode/laravel-blocks), generated from the block classes.
+> Filament forms, a builder field and a relation manager for [laravel-blocks](https://github.com/BrunosCode/laravel-blocks), generated from the block classes.
 
 [![GitHub Tests Action Status](https://img.shields.io/github/actions/workflow/status/BrunosCode/filament-blocks/run-tests.yml?branch=main&label=tests&style=flat-square)](https://github.com/BrunosCode/filament-blocks/actions?query=workflow%3Arun-tests+branch%3Amain)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg?style=flat-square)](LICENSE.md)

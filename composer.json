@@ -1,6 +1,6 @@
 {
     "name": "brunoscode/filament-blocks",
-    "description": "Filament forms and a relation manager for brunoscode/laravel-blocks, generated from the block classes.",
+    "description": "Filament forms, a builder field and a relation manager for brunoscode/laravel-blocks, generated from the block classes.",
     "keywords": [
         "BrunosCode",
         "laravel",
