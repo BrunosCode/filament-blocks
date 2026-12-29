@@ -5,9 +5,13 @@ namespace BrunosCode\FilamentBlocks\State;
 use BrunosCode\Blocks\BlockData;
 use BrunosCode\Blocks\Models\Block;
 use BrunosCode\Blocks\Support\BlockRegistry;
+use BrunosCode\Blocks\Support\InputNames;
 use BrunosCode\Blocks\Support\Locales;
 use BrunosCode\Blocks\TranslatableBlockData;
+use BrunosCode\FilamentBlocks\Contracts\HasFilamentSchema;
+use BrunosCode\FilamentBlocks\Exceptions\UnsupportedBlockField;
 use BrunosCode\FilamentBlocks\Schema\FieldFactory;
+use BrunosCode\FilamentBlocks\Support\StoredNames;
 use Illuminate\Validation\ValidationException;
 use Spatie\LaravelData\Data;
 use Spatie\LaravelData\Support\DataConfig;
@@ -19,7 +23,8 @@ use Spatie\LaravelData\Support\DataConfig;
  *
  * Translations are read as stored, without the fallback locale, so that an
  * empty locale stays empty in the form and saving never copies the fallback
- * values into it.
+ * values into it. A field missing from the state, because the form does not
+ * show it, keeps its stored value.
  */
 final class BlockFormState
 {
@@ -35,30 +40,15 @@ final class BlockFormState
         }
 
         if (! is_subclass_of($class, TranslatableBlockData::class)) {
-            $data = $block->data;
-
-            return ['data' => self::toForm($class, $data instanceof BlockData ? $data->toArray() : self::defaults($class)), 'translations' => []];
-        }
-
-        $fields = array_flip($class::translatableFields());
-        $fallback = $block->dataFor(Locales::fallback());
-        $version = $block->storedBlockDataVersion($class);
-        $storedShared = (array) (json_decode((string) ($block->getAttributes()['data'] ?? 'null'), true) ?? []);
-        $translations = [];
-
-        foreach (Locales::available() as $locale) {
-            $payload = $block->blockTranslationPayload($locale);
-
-            if ($version < $class::version()) {
-                $payload = $class::migrate([...$storedShared, ...$payload], $version);
-            }
-
-            $translations[$locale] = self::toForm($class, array_intersect_key($payload, $fields));
+            return ['data' => self::toForm($class, self::sharedValues($block, $class) ?? self::defaults($class)), 'translations' => []];
         }
 
         return [
-            'data' => self::toForm($class, array_diff_key($fallback instanceof BlockData ? $fallback->toArray() : self::defaults($class), $fields)),
-            'translations' => $translations,
+            'data' => self::toForm($class, self::sharedValues($block, $class) ?? array_diff_key(self::defaults($class), array_flip($class::translatableFields()))),
+            'translations' => array_map(
+                fn (array $values): array => self::toForm($class, $values),
+                self::translatedValues($block, $class),
+            ),
         ];
     }
 
@@ -79,7 +69,7 @@ final class BlockFormState
         $shared = self::fromForm($class, (array) ($state['data'] ?? []));
 
         if (! is_subclass_of($class, TranslatableBlockData::class)) {
-            self::validate([['payload' => $shared, 'locale' => null]], $class, [], $errorPrefix);
+            self::validate([['payload' => [...self::sharedValues($block, $class) ?? [], ...$shared], 'locale' => null]], $class, [], $errorPrefix);
 
             $block->setAttribute('data', $shared);
 
@@ -89,10 +79,16 @@ final class BlockFormState
         $fields = $class::translatableFields();
         $fallbackLocale = Locales::fallback();
         $translations = [];
+        $changes = [];
 
-        foreach (Locales::available() as $locale) {
-            $values = self::fromForm($class, (array) ($state['translations'][$locale] ?? []));
-            $translations[$locale] = [...array_fill_keys($fields, null), ...array_intersect_key($values, array_flip($fields))];
+        foreach (self::translatedValues($block, $class) as $locale => $stored) {
+            $values = array_intersect_key(self::fromForm($class, (array) ($state['translations'][$locale] ?? [])), array_flip($fields));
+
+            // An empty list or section falls back too, like an empty text.
+            $changes[$locale] = $locale === $fallbackLocale
+                ? $values
+                : array_map(fn (mixed $value): mixed => is_array($value) && ! self::hasValues($value) ? null : $value, $values);
+            $translations[$locale] = [...$stored, ...$changes[$locale]];
         }
 
         $localesToSave = array_values(array_filter(
@@ -104,6 +100,7 @@ final class BlockFormState
         $payloads = array_map(fn (string $locale): array => [
             'locale' => $locale,
             'payload' => [
+                ...self::sharedValues($block, $class) ?? [],
                 ...$shared,
                 ...array_filter($translations[$fallbackLocale], fn (mixed $value): bool => $value !== null),
                 ...array_filter($translations[$locale], fn (mixed $value): bool => $value !== null),
@@ -113,11 +110,57 @@ final class BlockFormState
         self::validate($payloads, $class, $fields, $errorPrefix);
 
         $block->setBlockLocale($fallbackLocale);
-        $block->setAttribute('data', [...$shared, ...$translations[$fallbackLocale]]);
+        $block->setAttribute('data', [...$shared, ...$changes[$fallbackLocale]]);
 
         foreach ($localesToSave as $locale) {
-            $block->putTranslation($locale, $translations[$locale]);
+            $block->putTranslation($locale, $changes[$locale]);
         }
+    }
+
+    /**
+     * The stored values that are not translated, in the current shape of the
+     * class; null for a block without data.
+     *
+     * @param  class-string<BlockData>  $class
+     * @return array<string, mixed>|null
+     */
+    private static function sharedValues(Block $block, string $class): ?array
+    {
+        $data = $block->dataFor(Locales::fallback());
+
+        if (! $data instanceof BlockData) {
+            return null;
+        }
+
+        return is_subclass_of($class, TranslatableBlockData::class)
+            ? array_diff_key($data->toArray(), array_flip($class::translatableFields()))
+            : $data->toArray();
+    }
+
+    /**
+     * The stored translations of every locale, without fallback, in the
+     * current shape of the class.
+     *
+     * @param  class-string<TranslatableBlockData>  $class
+     * @return array<string, array<string, mixed>>
+     */
+    private static function translatedValues(Block $block, string $class): array
+    {
+        $version = $block->storedBlockDataVersion($class);
+        $shared = (array) (json_decode((string) ($block->getAttributes()['data'] ?? 'null'), true) ?? []);
+        $translations = [];
+
+        foreach (Locales::available() as $locale) {
+            $payload = $block->blockTranslationPayload($locale);
+
+            if ($version < $class::version()) {
+                $payload = $class::migrate([...$shared, ...$payload], $version);
+            }
+
+            $translations[$locale] = array_intersect_key($payload, array_flip($class::translatableFields()));
+        }
+
+        return $translations;
     }
 
     /**
@@ -134,10 +177,11 @@ final class BlockFormState
 
         foreach ($payloads as ['payload' => $payload, 'locale' => $locale]) {
             try {
-                $class::validate($payload);
+                $class::validate(InputNames::apply($class, $payload));
             } catch (ValidationException $exception) {
                 foreach ($exception->errors() as $key => $messages) {
-                    $isTranslated = $locale !== null && in_array(explode('.', (string) $key)[0], $translatableFields, true);
+                    $key = StoredNames::path($class, (string) $key);
+                    $isTranslated = $locale !== null && in_array(explode('.', $key)[0], $translatableFields, true);
                     $errors[$prefix.($isTranslated ? "translations.{$locale}." : 'data.').$key] = $messages;
                 }
             }
@@ -192,7 +236,13 @@ final class BlockFormState
                 continue;
             }
 
-            if ($type->kind->isDataObject() && $type->dataClass !== null) {
+            $isObject = $type->kind->isDataObject() && $type->dataClass !== null;
+
+            if ($toForm && ! $isObject && FieldFactory::hasStringKeys($value) && ! is_subclass_of($blockClass, HasFilamentSchema::class)) {
+                throw UnsupportedBlockField::make($blockClass, $prefix.$key, UnsupportedBlockField::KEYED_ARRAY);
+            }
+
+            if ($isObject) {
                 $value = self::walk($type->dataClass, $value, $blockClass, "{$prefix}{$key}.", $toForm);
 
                 if (! $toForm && $type->isNullable && ! self::hasValues($value)) {
@@ -210,7 +260,7 @@ final class BlockFormState
                         : array_values(is_array($row) ? (array) ($row[FieldFactory::LIST_ITEM_KEY] ?? []) : []),
                     $value,
                 ));
-            } elseif ($type->kind->isNonDataIteratable()) {
+            } elseif ($type->kind->isNonDataIteratable() && ! FieldFactory::hasStringKeys($value)) {
                 $value = array_values($value);
             }
 

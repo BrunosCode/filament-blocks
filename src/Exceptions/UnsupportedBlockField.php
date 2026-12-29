@@ -7,6 +7,8 @@ use LogicException;
 
 final class UnsupportedBlockField extends LogicException
 {
+    public const string KEYED_ARRAY = 'array with string keys';
+
     public static function make(string $class, string $property, string $type): self
     {
         return new self(sprintf(

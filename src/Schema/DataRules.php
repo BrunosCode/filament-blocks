@@ -2,12 +2,14 @@
 
 namespace BrunosCode\FilamentBlocks\Schema;
 
+use BrunosCode\FilamentBlocks\Support\StoredNames;
 use Spatie\LaravelData\Data;
 use Spatie\LaravelData\Support\DataConfig;
 
 /**
  * The laravel-data validation rules of a class, keyed by property path with
- * `*` for the items of lists (`table.headers.*`, `items.*.question`).
+ * `*` for the items of lists (`table.headers.*`, `items.*.question`). Mapped
+ * properties have the name they are stored with, as in the form.
  *
  * laravel-data returns rules only for the keys present in the payload, so the
  * rules are read from a payload that holds every property: null for values,
@@ -42,8 +44,10 @@ final class DataRules
         $messages = [];
 
         foreach (self::$messages[$class] as $key => $message) {
-            if (str_starts_with((string) $key, $path.'.') && ! str_contains(substr((string) $key, strlen($path) + 1), '.')) {
-                $messages[substr((string) $key, strlen($path) + 1)] = (string) $message;
+            $key = StoredNames::path($class, (string) $key);
+
+            if (str_starts_with($key, $path.'.') && ! str_contains(substr($key, strlen($path) + 1), '.')) {
+                $messages[substr($key, strlen($path) + 1)] = (string) $message;
             }
         }
 
@@ -63,7 +67,7 @@ final class DataRules
         $rules = [];
 
         foreach ($class::getValidationRules(self::samplePayload($class)) as $key => $keyRules) {
-            $rules[(string) preg_replace('/\.\d+(?=\.|$)/', '.*', (string) $key)] = is_array($keyRules) ? array_values($keyRules) : explode('|', (string) $keyRules);
+            $rules[StoredNames::path($class, (string) preg_replace('/\.\d+(?=\.|$)/', '.*', (string) $key))] = is_array($keyRules) ? array_values($keyRules) : explode('|', (string) $keyRules);
         }
 
         return self::$rules[$class] = $rules;

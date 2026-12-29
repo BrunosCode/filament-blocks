@@ -52,10 +52,11 @@ final class FieldFactory
     /**
      * @param  string  $statePath  The path of the field in the form state.
      * @param  string  $propertyPath  The path of the property in the block, with `*` for list items.
+     * @param  bool  $isOptional  Whether the field can stay empty also when the class requires it.
      */
-    public function make(DataProperty $property, string $statePath, string $propertyPath): Component
+    public function make(DataProperty $property, string $statePath, string $propertyPath, bool $isOptional = false): Component
     {
-        $component = $this->build($property, $statePath, $propertyPath);
+        $component = $this->build($property, $statePath, $propertyPath, $isOptional);
         $attribute = $this->fieldAttribute($property);
 
         if (method_exists($component, 'label')) {
@@ -83,7 +84,7 @@ final class FieldFactory
         return $component;
     }
 
-    private function build(DataProperty $property, string $statePath, string $propertyPath): Component
+    private function build(DataProperty $property, string $statePath, string $propertyPath, bool $isOptional): Component
     {
         $relation = $this->relationFor($property, $propertyPath);
 
@@ -96,15 +97,20 @@ final class FieldFactory
         $type = $property->type;
         $typeName = $type->type instanceof NamedType ? $type->type->name : $type->type::class;
 
+        if ($type->iterableKeyType === 'string' || self::hasStringKeys($property->defaultValue)) {
+            throw UnsupportedBlockField::make($this->blockClass, $propertyPath, UnsupportedBlockField::KEYED_ARRAY);
+        }
+
         if ($type->kind->isDataObject() && $type->dataClass !== null) {
             return Section::make()
-                ->schema($this->children($type->dataClass, "{$statePath}.", "{$propertyPath}."))
+                // A section left empty is stored as missing. One filled in part is validated on save.
+                ->schema($this->children($type->dataClass, "{$statePath}.", "{$propertyPath}.", $isOptional || $type->isNullable))
                 ->columnSpanFull();
         }
 
         if ($type->kind->isDataCollectable() && $type->dataClass !== null) {
             return Repeater::make($statePath)
-                ->schema($this->children($type->dataClass, '', "{$propertyPath}.*."))
+                ->schema($this->children($type->dataClass, '', "{$propertyPath}.*.", areOptional: false))
                 ->defaultItems(0)
                 ->collapsible()
                 ->columnSpanFull();
@@ -136,14 +142,14 @@ final class FieldFactory
             default => throw UnsupportedBlockField::make($this->blockClass, $propertyPath, $typeName),
         };
 
-        return $this->withRules($field, $rules, $propertyPath, isToggle: $field instanceof Toggle, isRichText: $field instanceof RichEditor);
+        return $this->withRules($field, $rules, $propertyPath, isToggle: $field instanceof Toggle, isRichText: $field instanceof RichEditor, isOptional: $isOptional);
     }
 
     /**
      * @param  class-string  $dataClass
      * @return list<Component>
      */
-    private function children(string $dataClass, string $statePrefix, string $propertyPrefix): array
+    private function children(string $dataClass, string $statePrefix, string $propertyPrefix, bool $areOptional): array
     {
         $components = [];
 
@@ -153,7 +159,7 @@ final class FieldFactory
             }
 
             $name = $property->outputMappedName ?? $property->name;
-            $components[] = $this->make($property, $statePrefix.$name, $propertyPrefix.$name);
+            $components[] = $this->make($property, $statePrefix.$name, $propertyPrefix.$name, $areOptional);
         }
 
         return $components;
@@ -200,6 +206,14 @@ final class FieldFactory
     public static function isListOfLists(string $blockClass, string $propertyPath): bool
     {
         return in_array('array', DataRules::for($blockClass, "{$propertyPath}.*"), true);
+    }
+
+    /**
+     * Whether the keys of an array matter: a repeater would lose them.
+     */
+    public static function hasStringKeys(mixed $value): bool
+    {
+        return is_array($value) && array_filter(array_keys($value), is_string(...)) !== [];
     }
 
     private function listItem(TextInput $field, string $propertyPath): TextInput
@@ -313,9 +327,9 @@ final class FieldFactory
      * @param  array<int, mixed>  $rules
      * @return TField
      */
-    private function withRules(Field $field, array $rules, string $propertyPath, bool $isToggle = false, bool $isRichText = false): Field
+    private function withRules(Field $field, array $rules, string $propertyPath, bool $isToggle = false, bool $isRichText = false, bool $isOptional = false): Field
     {
-        if (in_array('required', $rules, true) && ! $isToggle) {
+        if (in_array('required', $rules, true) && ! $isToggle && ! $isOptional) {
             $field->required();
         }
 

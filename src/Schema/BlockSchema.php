@@ -91,7 +91,13 @@ final class BlockSchema
         }
 
         return (new FieldFactory($this->blockClass, $locale))
-            ->make($dataProperty, $this->path($property, $locale), $dataProperty->outputMappedName ?? $property);
+            ->make(
+                $dataProperty,
+                $this->path($property, $locale),
+                $dataProperty->outputMappedName ?? $property,
+                // Left empty in another locale, it falls back.
+                isOptional: $locale !== null && $locale !== Locales::fallback(),
+            );
     }
 
     /**
