@@ -72,7 +72,29 @@ The model uses the `HasBlocks` trait. `types(['hero', 'table'])` limits the type
 - A duplicated block gets a copy of the files of the original.
 - "Deleted blocks" lists the soft-deleted blocks, and those just deleted in the form, and puts them back at the end of the form.
 - When somebody else changed a block after the form was opened, the first save stops with a warning and the second one overwrites it. Blocks that somebody else added are always kept, at the end.
-- `getDraftBlocks()` returns the blocks as they are in the form, not saved, for a preview.
+- The order saved is the one of the form: a new order given by somebody else in the meantime is overwritten without a warning.
+- Without `SoftDeletes` on the block model, a block deleted in the form is gone for good once the form is saved.
+- Whoever can save the record can change its blocks: a policy of the block model is not checked. To limit it, use `disabled()`, `addable(false)`, `deletable(false)` or `reorderable(false)`. The relation manager does follow the policy.
+
+`getDraftBlocks()` returns the blocks as they are in the form, not saved, for a preview. `BlockFormState::apply()` validates such a state and sets it on a block, without saving it:
+
+```php
+use BrunosCode\FilamentBlocks\State\BlockFormState;
+use Illuminate\Validation\ValidationException;
+
+$blocks = [];
+
+foreach ($builder->getDraftBlocks() as ['id' => $id, 'type' => $type, 'state' => $state]) {
+    $block = $page->blocks()->find($id) ?? $page->blocks()->make(['type' => $type]);
+
+    try {
+        BlockFormState::apply($block, $state);
+        $blocks[] = $block;
+    } catch (ValidationException) {
+        // Not valid yet: left out of the preview.
+    }
+}
+```
 
 Use either the field or the relation manager for a resource, not both.
 
@@ -134,6 +156,21 @@ class BlocksRelationManager extends BaseBlocksRelationManager
 | list of lists of strings | `Repeater` of rows, each with its cells |
 
 Default values of the class are the defaults of the form. Any other type throws `UnsupportedBlockField`: write that form yourself (see [Custom forms](#custom-forms)).
+
+An array whose keys matter (`array<string, string>`) throws it too, because a repeater would lose the keys. When the class does not tell, the error comes when a block with such an array is opened. Edit it with a field of your own:
+
+```php
+use Filament\Forms\Components\KeyValue;
+
+public static function filamentSchema(BlockSchema $schema): array
+{
+    return [KeyValue::make($schema->path('options'))];
+}
+```
+
+A nullable nested `Data` left empty is stored as `null`, so its required fields are not marked in the form. When only some are filled, the missing ones are reported on save. A toggle, or a field with a default value, counts as filled.
+
+Properties mapped with `#[MapInputName]` or `#[MapOutputName]` work: in the form, and in the errors, they have the name they are stored with.
 
 A list counts as a list of lists when its items have the `array` rule:
 
@@ -216,6 +253,8 @@ class ProductsBlock extends BlockData
 
 A list of keys is sorted by drag and drop, and the models are loaded in the saved order. `#[Present]` lets the list be empty.
 
+A block whose related model was deleted cannot be saved until that model is removed from the list or replaced. The options are not filtered by `eagerLoad()`: a model that the site skips, e.g. an unpublished one, can still be picked.
+
 The options load every record of the model, so this fits small tables. For large ones, write a select with a server-side search (see [Custom forms](#custom-forms)).
 
 ## Media
@@ -250,7 +289,9 @@ The `#[Translatable]` properties are shown in one tab per locale of `blocks.loca
 ],
 ```
 
-Each tab shows only what is stored for its locale, not the fallback value. A field left empty falls back on the site to the fallback locale, and a locale left empty is not stored.
+Each tab shows only what is stored for its locale, not the fallback value. A field left empty, lists and nested data included, falls back on the site to the fallback locale, and a locale left empty is not stored. So a list cannot be empty in one locale only.
+
+A required property (`#[Translatable] public string $title`) is required only in the tab of the fallback locale. The fields of a list item are required in every locale.
 
 ## Validation
 
@@ -258,7 +299,7 @@ The rules come from the block class, laravel-data attributes and `rules()` inclu
 
 ## Custom forms
 
-To adjust some generated fields, implement `ConfiguresFilamentFields`. The method is called for every field and, for translatable properties, once per locale:
+To adjust some generated fields, implement `ConfiguresFilamentFields`. The method is called for every field and, for translatable properties, once per locale. Here a nullable title is required in the form only, so that the blocks already stored without one can still be read:
 
 ```php
 use BrunosCode\Blocks\Support\Locales;
@@ -306,6 +347,8 @@ class QuoteBlock extends TranslatableBlockData implements HasFilamentSchema
     }
 }
 ```
+
+A property that the form does not show, or a hidden field, keeps its stored value. This does not go inside nested data: a `Data` property is replaced as a whole, so show all its fields. In a new block, a required property that is not in the form makes the save fail: give it a default.
 
 | Method | Returns |
 |--------|---------|
