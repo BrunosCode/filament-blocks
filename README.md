@@ -2,29 +2,36 @@
 
 > Filament forms, a builder field and a relation manager for [laravel-blocks](https://github.com/BrunosCode/laravel-blocks), generated from the block classes.
 
+[![Latest Version on Packagist](https://img.shields.io/packagist/v/brunoscode/filament-blocks.svg?style=flat-square)](https://packagist.org/packages/brunoscode/filament-blocks)
 [![GitHub Tests Action Status](https://img.shields.io/github/actions/workflow/status/BrunosCode/filament-blocks/run-tests.yml?branch=main&label=tests&style=flat-square)](https://github.com/BrunosCode/filament-blocks/actions?query=workflow%3Arun-tests+branch%3Amain)
-[![License](https://img.shields.io/badge/license-MIT-blue.svg?style=flat-square)](LICENSE.md)
+[![GitHub Code Style Action Status](https://img.shields.io/github/actions/workflow/status/BrunosCode/filament-blocks/fix-php-code-style-issues.yml?branch=main&label=code%20style&style=flat-square)](https://github.com/BrunosCode/filament-blocks/actions?query=workflow%3A"Fix+PHP+code+style+issues"+branch%3Amain)
+[![PHPStan](https://img.shields.io/github/actions/workflow/status/BrunosCode/filament-blocks/phpstan.yml?branch=main&label=phpstan&style=flat-square)](https://github.com/BrunosCode/filament-blocks/actions?query=workflow%3APHPStan+branch%3Amain)
+[![Total Downloads](https://img.shields.io/packagist/dt/brunoscode/filament-blocks.svg?style=flat-square)](https://packagist.org/packages/brunoscode/filament-blocks)
+[![License](https://img.shields.io/packagist/l/brunoscode/filament-blocks.svg?style=flat-square)](LICENSE.md)
 
 > [!WARNING]
 > Early development (`0.x`). The API may change before `1.0`.
 
-With laravel-blocks, every block type is a laravel-data class. This package reads that class and builds its Filament form: the fields, the validation rules, one tab per locale for translated text. Adding a property to the class adds the field to the form.
+The fields of a block are usually written twice: in the code that renders it and in the admin form that edits it. The two drift apart as soon as a field, or a validation rule, is changed in only one place. With laravel-blocks every block type is already a laravel-data class, so this package reads that class and builds its Filament form: the fields, the validation rules, one tab per locale for translated text. Adding a property to the class adds the field to the form.
 
 ## Table of Contents
 
 - [Requirements](#requirements)
 - [Installation](#installation)
-- [The builder field](#the-builder-field)
-- [The relation manager](#the-relation-manager)
-- [Generated fields](#generated-fields)
-- [Field settings](#field-settings)
-- [Related models](#related-models)
+- [The Builder Field](#the-builder-field)
+- [The Relation Manager](#the-relation-manager)
+- [Generated Fields](#generated-fields)
+- [Field Settings](#field-settings)
+- [Related Models](#related-models)
 - [Media](#media)
 - [Translations](#translations)
 - [Validation](#validation)
-- [Custom forms](#custom-forms)
-- [AI skills](#ai-skills)
+- [Custom Forms](#custom-forms)
+- [Laravel Boost](#laravel-boost)
 - [Testing](#testing)
+- [Changelog](#changelog)
+- [Credits](#credits)
+- [Contributing](#contributing)
 - [License](#license)
 
 ## Requirements
@@ -48,7 +55,7 @@ php artisan vendor:publish --tag="filament-blocks-config"
 php artisan vendor:publish --tag="filament-blocks-translations"
 ```
 
-## The builder field
+## The Builder Field
 
 `BlocksBuilder` puts the blocks inside the form of the record that owns them. They are added at the end, dragged into place, edited, duplicated and deleted there, and saved together with the record, on the create page too:
 
@@ -98,7 +105,7 @@ foreach ($builder->getDraftBlocks() as ['id' => $id, 'type' => $type, 'state' =>
 
 Use either the field or the relation manager for a resource, not both.
 
-## The relation manager
+## The Relation Manager
 
 Register `BlocksRelationManager` in the resource of any model that uses the `HasBlocks` trait:
 
@@ -138,7 +145,7 @@ class BlocksRelationManager extends BaseBlocksRelationManager
 }
 ```
 
-## Generated fields
+## Generated Fields
 
 | Property | Field |
 |----------|-------|
@@ -197,7 +204,7 @@ class TableData extends Data
 }
 ```
 
-## Field settings
+## Field Settings
 
 `#[Field]` sets the texts of a field, `#[RichText]` turns a string into a rich editor. They change only the form:
 
@@ -229,7 +236,7 @@ Without a label, the property name is used (`text_variant` becomes "Text Variant
 
 An emptied editor is stored as `null`.
 
-## Related models
+## Related Models
 
 The key of a `#[FromRelation]` property becomes a select of the models. Choose the option label with `titleAttribute`, which can be a column or an accessor; without it, the first filled one of `name`, `title` and `label` is used, then the key.
 
@@ -297,7 +304,7 @@ A required property (`#[Translatable] public string $title`) is required only in
 
 The rules come from the block class, laravel-data attributes and `rules()` included, and the messages from `messages()`. Fields that hold a single value are checked by Filament. When the block is saved, laravel-data validates it as a whole, in every locale with its fallback, and the errors are shown on the form.
 
-## Custom forms
+## Custom Forms
 
 To adjust some generated fields, implement `ConfiguresFilamentFields`. The method is called for every field and, for translatable properties, once per locale. Here a nullable title is required in the form only, so that the blocks already stored without one can still be read:
 
@@ -360,7 +367,7 @@ A property that the form does not show, or a hidden field, keeps its stored valu
 | `media()` | the `#[Media]` uploads |
 | `defaultComponents()` | the whole generated form |
 
-## AI skills
+## Laravel Boost
 
 The package ships a [Laravel Boost](https://github.com/laravel/boost) skill, `filament-blocks-development`. Run `php artisan boost:install` in your app and select this package to add it.
 
@@ -371,6 +378,19 @@ composer test
 composer analyse
 ```
 
+## Changelog
+
+Please see [CHANGELOG.md](CHANGELOG.md) for what has changed recently.
+
+## Credits
+
+- [BrunosCode](https://github.com/BrunosCode)
+- [All Contributors](https://github.com/BrunosCode/filament-blocks/graphs/contributors)
+
+## Contributing
+
+Contributions are welcome! Please submit a pull request or open an issue to discuss what you would like to change.
+
 ## License
 
-The MIT License (MIT). See [LICENSE.md](LICENSE.md).
+The MIT License (MIT). Please see [License File](LICENSE.md) for more information.

@@ -2,9 +2,7 @@
 
 All notable changes to `filament-blocks` will be documented in this file.
 
-## v0.1.0 - 2026-12-29
-
-First release.
+## v0.1.0 — First release - 2026-12-29
 
 - Filament forms generated from the laravel-blocks classes, with one tab per locale for `#[Translatable]` properties.
 - `BlocksBuilder`: the blocks inside the form of their record, saved together with it, with copies of the files of duplicated blocks, restore of the deleted ones and a warning on changes by somebody else.
